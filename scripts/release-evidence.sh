@@ -175,16 +175,19 @@ row() { printf '| %s | %s |\n' "$1" "$2"; }
   row 'Docker Engine' "$(docker version -f '{{.Server.Version}}')"
   row 'Buildx' "$(docker buildx version | awk '{print $2}')"
   row 'Compose' "$(docker compose version --short)"
-  # CI builds the image without these; its test jobs install them.
   tool() { command -v "$1" >/dev/null && "$@" 2>&1 || true; }
   found() { row "$1" "${2:-not installed}"; }
-  found 'Go' "$(tool go version | awk '{print $3}')"
-  found 'Node' "$(tool node --version)"
-  found 'npm' "$(tool npm --version)"
-  row 'Playwright' "$playwright"
-  found 'goose' "$(tool goose -version | awk '{print $3}')"
-  found 'sqlc' "$(tool sqlc version)"
-  found 'govulncheck' "$(tool govulncheck -version | awk '/Scanner/ {print $2}')"
+  # The image builds in containers, so in CI the runner's own Go and Node
+  # played no part; the test jobs use the pinned versions.
+  if [[ ${CI:-} != true ]]; then
+    found 'Go' "$(tool go version | awk '{print $3}')"
+    found 'Node' "$(tool node --version)"
+    found 'npm' "$(tool npm --version)"
+    row 'Playwright' "$playwright"
+    found 'goose' "$(tool goose -version | awk '{print $3}')"
+    found 'sqlc' "$(tool sqlc version)"
+    found 'govulncheck' "$(tool govulncheck -version | awk '/Scanner/ {print $2}')"
+  fi
   found 'OpenSSL' "$(tool openssl version | awk '{print $2}')"
   found 'Git' "$(tool git --version | awk '{print $3}')"
 } >"${output:-/dev/stdout}"

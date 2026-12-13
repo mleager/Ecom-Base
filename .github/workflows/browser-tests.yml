@@ -56,7 +56,7 @@ jobs:
     name: browser (${{ matrix.group }})
     needs: prepare
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
@@ -98,6 +98,9 @@ jobs:
         working-directory: frontend
         env:
           GROUP: ${{ matrix.group }}
+          # With the default four, tests compete for the runner's CPU. A 100-line
+          # cart then exceeds the page's 10-second limit for loading prices.
+          E2E_WORKERS: 1
         run: npm run "test:e2e:$GROUP" 2>&1 | tee "$RUNNER_TEMP/browser-$GROUP.log"
       # The project's reporter leaves out page contents, passwords and headers,
       # so there are no traces or screenshots, and the report is safe to publish.
