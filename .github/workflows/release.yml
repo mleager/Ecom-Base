@@ -212,8 +212,10 @@ jobs:
           VERSION: ${{ needs.parse.outputs.version }}
         run: |
           gh run download "$GITHUB_RUN_ID" --name release --dir release
-          # "Latest" on the repository page always means a base release.
-          latest=()
-          [[ $VARIANT == base ]] || latest=(--latest=false)
+          # A variant is a pre-release, so it can never be the repository's
+          # "Latest". --latest=false isn't enough: GitHub then still picks it
+          # when there is no other release.
+          kind=()
+          [[ $VARIANT == base ]] || kind=(--prerelease)
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "ecom-$VARIANT $VERSION" \
-            --notes-file release/notes.md "${latest[@]}" release/scan/trivy.json
+            --notes-file release/notes.md "${kind[@]}" release/scan/trivy.json
