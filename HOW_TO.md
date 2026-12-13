@@ -269,6 +269,7 @@ development data.
 
 ```bash
 bash scripts/dev.sh check                 # gofmt, sqlc vet, generated code, goose validate, go vet, govulncheck (network), go test
+GOVULNCHECK_WARN=1 bash scripts/dev.sh check  # the same, but known vulnerabilities only warn
 bash scripts/dev.sh test --race           # unit tests with the race detector
 bash scripts/dev.sh integration --race    # all PostgreSQL integration tests (about 5 minutes)
 ```
@@ -305,10 +306,15 @@ npm run test:e2e:https        # 10 tests over TLS on https://localhost:18443; ne
 
 Append `-- --grep "title"` to run matching tests only.
 
+On GitHub, the `browser-tests` workflow runs the same 348 tests against any
+branch, tag or commit, one group at a time: Actions → browser-tests → Run
+workflow. It never runs by itself.
+
 **Before a release,** run everything in this order: `check`,
 `integration --race`, `npm run typecheck`, `npm test`, `npm run build`,
 `npm run test:e2e`, `npm run test:e2e:https`, then
-[`deploy-verify`](#verify-the-deployment-end-to-end).
+[`deploy-verify`](#verify-the-deployment-end-to-end). The release workflow
+repeats the first four; it doesn't run the browser or deployment tests.
 
 ## 7. The release image
 
@@ -367,15 +373,55 @@ git switch -                          # back to your branch
 ECOM_IMAGE=ecom-base:1.0.0 bash scripts/dev.sh deploy
 ```
 
-Fault-variant images for the scenario projects are built the same way from
-their own documented branches, with `VARIANT` and `DESCRIPTION` set, and
-published as `ghcr.io/mleager/ecom-<variant>`.
-
 Schema 16. The migrations only add, so the older `m16-baseline` build still
 starts against that database (readiness accepts newer schemas), but it
 ignores the guest expiry and refresh reuse rules. An existing local volume
 needs the `ecom_app` role defaults once
 ([DATABASE.md](docs/backend/DATABASE.md)).
+
+### Publish a release
+
+Pushing an annotated tag `<variant>-v<major.minor.patch>` starts the `release`
+workflow, which tests, builds, scans, publishes and signs
+`ghcr.io/mleager/ecom-<variant>:<version>`
+([what it does](docs/RELEASE.md#how-later-releases-are-made)). `base` is the
+application itself. Any other name is a **fault variant** for a scenario
+project, built from a `variant/<name>` branch that is never merged.
+
+GitHub runs the workflow from the tagged commit, so branch from `main`, not from
+`base-v1.0.0`, which has no workflow.
+
+```bash
+git tag -a base-v1.1.0 -m "Release 1.1.0"                  # the application
+git tag -a cicd-errors-v1.0.0 -m "Faulty release for the CI/CD lab" \
+  -m "Description: what is broken on purpose"              # a fault variant
+bash scripts/release-tag.sh cicd-errors-v1.0.0             # check the tag before pushing it
+git push origin cicd-errors-v1.0.0                         # starts the release
+```
+
+The last paragraph of the tag message holds the trailers:
+
+| Trailer | When |
+|---|---|
+| `Description:` | Required for a fault variant: what is broken on purpose |
+| `Schema-Breaks-Below: <n>` | When this release's migrations remove something older releases use: releases whose latest migration is below `<n>` stop working. Nothing can detect this for you |
+
+To set both, put them on two lines of the same `-m`.
+
+Package settings to change once, on GitHub:
+- **A new variant:** check the new package's visibility and make it public.
+- **`ecom-base`:** 1.0.0 was pushed by hand, so give this repository the *Write*
+  role under "Manage Actions access" before the next `base-v*` tag.
+
+| If it fails | Do this |
+|---|---|
+| Before the push, for an outside reason (network, a flaky test) | Re-run the failed jobs |
+| Before the push, for a real reason | Fix it, delete the tag locally and on GitHub, and tag the new commit |
+| After the push, in the `image` job (such as the attestation) | The version exists but may not be signed, so don't use it. Delete that package version on GitHub, then re-run the failed jobs |
+| In `publish` | Re-run the failed jobs; the image is already complete |
+
+A published version never changes: the workflow refuses one that exists. Release
+a new version instead.
 
 ### Work with the running deployment
 

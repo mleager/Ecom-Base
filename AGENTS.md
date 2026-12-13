@@ -12,7 +12,8 @@ Project 1 of the Commerce Reliability Lab: a Go API, a React SPA and PostgreSQL,
 | `frontend/src/` | `app` (shell, routing), `features/*`, `shared/api` (the one typed API boundary), `shared/ui` |
 | `frontend/tests/` | Playwright: `e2e` (real API and database per test), `e2e-https`, `deploy` |
 | `infrastructure/terraform/` | AWS development stack: one root in `environments/development`, modules per layer |
-| `scripts/` | `dev.sh` (setup, run, tests, deployment), `fixture.sh`, `certs.sh`, `release-evidence.sh` |
+| `scripts/` | `dev.sh` (setup, run, tests, deployment), `fixture.sh`, `certs.sh`, and the release checks `release-tag.sh`, `release-evidence.sh`, `image-scan.sh` |
+| `.github/` | `release.yml` (an annotated tag publishes an image), `browser-tests.yml` (manual), and their tool versions in `versions.env` |
 | `docs/` | Design docs by area: `api/`, `backend/`, `frontend/`, `terraform/` |
 
 ## Commands
@@ -38,8 +39,9 @@ Browser tests are heavy: run one suite at a time, and never the browser and inte
 - **Migrations are forward-only and must work with the previous release's code** (expand, then contract in a later release). Raise `MinSchemaVersion` only with a new migration.
 - **The runtime database role is least-privilege.** A new column the API writes needs a grant in a migration.
 - **Contracts are versioned.** Changing operations in `docs/api/openapi.yaml` or metrics in `docs/backend/OBSERVABILITY.md` is a contract change; renames are breaking.
-- **Dependencies:** exact pins only, versions at least two weeks old, images pinned by digest.
+- **Dependencies:** exact pins only, versions at least two weeks old, images pinned by digest, GitHub Actions pinned to a commit SHA.
 - **Secrets:** never read values from `.env*` or `.cache/` (fixture bundles, certificates) into code, docs, logs or output. `VITE_*` values are public.
+- **A published version never changes.** Fault variants live on `variant/*` branches that are never merged.
 - **Ask first** before anything that touches AWS, pushes, publishes an image or sends real mail.
 
 ## Docs that tests read
