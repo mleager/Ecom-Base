@@ -75,9 +75,25 @@ Build host: Ubuntu 24.04.5, Docker Engine 28.3.3, Buildx 0.26.1, Compose 2.39.1,
 | `terraform fmt -check`, `terraform validate` | Pass |
 | AWS development stack | Verified on 2026-11-20, then destroyed ([terraform/DESIGN.md](terraform/DESIGN.md#proven-on-aws)); the only Terraform changes since are a comment and the default `app_version` label |
 
+## How later releases are made
+
+1.0.0 was built and pushed by hand. Later releases and fault variants come from `.github/workflows/release.yml`, started by an annotated tag ([HOW_TO.md, "Publish a release"](../HOW_TO.md#publish-a-release)).
+
+| Job | What it does |
+|---|---|
+| `parse` | Checks the tag and its trailers, and that the version isn't in GHCR yet |
+| `go`, `integration`, `frontend` | `dev.sh check` (govulncheck included), `dev.sh integration --race` on the PostgreSQL from `compose.yaml`, and the frontend type check and unit tests |
+| `image` | Builds and checks with `release-evidence.sh`, blocks on a CRITICAL vulnerability that has a fix (`image-scan.sh`), pushes, and attests the build provenance |
+| `publish` | Creates the GitHub Release: digest, verify command, scan summary, evidence and the full Trivy report |
+
+- **Schema labels.** Every image says which schema it ships and needs: `io.github.mleager.ecom.schema.latest`, `.minimum` and, when declared, `.breaks-below`. A deployment tool uses them to tell whether a rollback is safe.
+- **Browser tests are separate.** They are too slow for every release, so `browser-tests.yml` is started by hand.
+- **Tool versions** are pinned in `.github/versions.env`, the Dockerfile, `frontend/package.json` and its lockfile, and `compose.yaml`.
+
 ## Known limits
 
 **Image and build**
+- The 1.0.0 image has no provenance attestation and no schema labels, because it predates the workflow. Its schema values are 16 (latest) and 16 (minimum).
 - Builds are not bit-for-bit reproducible. Consumers pin the published digest; `release-evidence.sh` refuses to replace an existing tag.
 - No in-container health check (distroless has no shell); probe `/health/ready` from outside.
 - In the Compose deployment, env-file secrets are visible to anyone who can run `docker inspect` on the host.

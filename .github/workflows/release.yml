@@ -1,0 +1,219 @@
+# Releases ghcr.io/mleager/ecom-<variant>:<version> from an annotated tag
+# <variant>-v<version> (docs/RELEASE.md). The workflow runs from the tagged
+# commit, so a commit older than this file can't be released with it.
+name: release
+
+on:
+  push:
+    tags: ['*-v*']
+
+permissions: {}
+
+# Named explicitly, bash also runs with pipefail.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  parse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      variant: ${{ steps.tag.outputs.variant }}
+      version: ${{ steps.tag.outputs.version }}
+      image: ${{ steps.tag.outputs.image }}
+      description: ${{ steps.tag.outputs.description }}
+      breaks_below: ${{ steps.tag.outputs.breaks_below }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # checkout leaves only the commit; the trailers are in the tag object.
+      - name: Fetch the annotated tag
+        run: git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+      - name: Check the tag
+        id: tag
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          [[ $(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}") == "$GITHUB_SHA" ]] || { echo '::error::The tag moved after this run started'; exit 1; }
+          bash scripts/release-tag.sh "$GITHUB_REF_NAME" >>"$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  go:
+    needs: parse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      # Temporary: the throwaway pipeline test may run before Go 1.27.5 can be
+      # adopted (2026-12-18). Every other release still fails on a reachable
+      # vulnerability. Remove this with the Go upgrade.
+      - run: bash scripts/dev.sh check
+        env:
+          GOVULNCHECK_WARN: ${{ needs.parse.outputs.variant == 'pipeline-test' && '1' || '' }}
+
+  integration:
+    needs: parse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      # The same image, roles and settings as local development. init-env
+      # generates passwords that exist only on this runner.
+      - name: Start PostgreSQL
+        run: |
+          bash scripts/dev.sh init-env
+          docker compose --env-file .env -f compose.yaml pull --quiet postgres
+          bash scripts/dev.sh database
+      - run: bash scripts/dev.sh integration --race
+
+  frontend:
+    needs: parse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/package.json
+          package-manager-cache: false
+      - run: npm ci --strict-peer-deps --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  # Builds, checks and scans the image, then publishes and signs it. Only this
+  # job can write packages.
+  image:
+    needs: [parse, go, integration, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # actions/attest signs with the workflow's identity
+      attestations: write
+      security-events: write # the Trivy report
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    env:
+      VARIANT: ${{ needs.parse.outputs.variant }}
+      VERSION: ${{ needs.parse.outputs.version }}
+      IMAGE: ${{ needs.parse.outputs.image }}
+      DESCRIPTION: ${{ needs.parse.outputs.description }}
+      SCHEMA_BREAKS_BELOW: ${{ needs.parse.outputs.breaks_below }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check the image
+        run: bash scripts/release-evidence.sh "$VERSION" "$RUNNER_TEMP/evidence.md"
+      - name: Scan the image
+        id: scan
+        run: bash scripts/image-scan.sh "ecom-$VARIANT:$VERSION" "$RUNNER_TEMP/scan"
+      - name: Upload the scan to code scanning
+        # Also when the scan blocks the release: that's when it's needed most.
+        if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ${{ runner.temp }}/scan/trivy.sarif
+          category: trivy-${{ needs.parse.outputs.variant }}
+      # parse already checked this, but tests take a while, and only a login
+      # that can push is sure to see a private package.
+      - name: Check again that the version is unpublished
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          bash scripts/release-tag.sh "$GITHUB_REF_NAME" >/dev/null
+      - name: Push the image
+        id: push
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$GITHUB_TOKEN"
+          docker tag "ecom-$VARIANT:$VERSION" "$IMAGE:$VERSION"
+          docker push --quiet "$IMAGE:$VERSION"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          docker logout ghcr.io
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::No digest for $IMAGE:$VERSION"; exit 1; }
+          # The registry must hold what was just built and scanned.
+          docker image inspect -f '{{join .RepoDigests "\n"}}' "$IMAGE:$VERSION" | grep -Fxq "$IMAGE@$digest" \
+            || { echo "::error::$IMAGE:$VERSION in GHCR is not the image this run built"; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ needs.parse.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+      - name: Write the release notes
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # shellcheck disable=SC2016 # the backticks are Markdown
+          {
+            [[ $VARIANT == base ]] || printf '> **Broken on purpose:** %s\n\n' "$DESCRIPTION"
+            printf '```text\n%s:%s@%s\n```\n\n' "$IMAGE" "$VERSION" "$DIGEST"
+            printf 'Built, tested and published by [this run](%s). Verify where it came from:\n\n' "$RUN_URL"
+            printf '```bash\ngh attestation verify oci://%s@%s --repo %s --signer-workflow %s/.github/workflows/release.yml\n```\n\n' \
+              "$IMAGE" "$DIGEST" "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY"
+            printf '## Trivy scan\n\n'
+            cat "$RUNNER_TEMP/scan/trivy.md"
+            printf '\n'
+            cat "$RUNNER_TEMP/evidence.md"
+          } >"$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md" >>"$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/notes.md
+            ${{ runner.temp }}/scan/trivy.json
+
+  publish:
+    needs: [parse, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # create the release
+      actions: read # download the artifact
+    steps:
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VARIANT: ${{ needs.parse.outputs.variant }}
+          VERSION: ${{ needs.parse.outputs.version }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name release --dir release
+          # "Latest" on the repository page always means a base release.
+          latest=()
+          [[ $VARIANT == base ]] || latest=(--latest=false)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "ecom-$VARIANT $VERSION" \
+            --notes-file release/notes.md "${latest[@]}" release/scan/trivy.json

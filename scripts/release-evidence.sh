@@ -12,6 +12,13 @@
 # DESCRIPTION to say what is broken on purpose. It refuses to replace an
 # existing ecom-<variant>:<version> tag.
 #
+# Every image is labelled with the schema it ships and needs
+# (io.github.mleager.ecom.schema.latest and .minimum), read from the commit.
+# Set SCHEMA_BREAKS_BELOW=<n> when this release's migrations remove something
+# older releases use: releases whose schema.latest is below <n> stop working.
+# Nothing can detect that, so without it the label is left out and the script
+# says so.
+#
 # Everything (the image and the recorded versions) comes from the commit, so
 # uncommitted changes are never in it; the script warns when there are any.
 # Run the image with ECOM_IMAGE=ecom-base:<version> bash scripts/dev.sh deploy.
@@ -39,6 +46,8 @@ variant=${VARIANT:-base}
 [[ $variant =~ ^[a-z][a-z0-9-]*$ ]] || fail 'VARIANT must be lowercase letters, digits and hyphens'
 [[ $variant == base || -n ${DESCRIPTION:-} ]] || fail 'a fault variant needs DESCRIPTION saying what is broken on purpose'
 build_args=(--build-arg "VERSION=$version" --build-arg "VARIANT=$variant")
+breaks_below=${SCHEMA_BREAKS_BELOW:-}
+[[ -z $breaks_below || $breaks_below =~ ^[1-9][0-9]*$ ]] || fail 'SCHEMA_BREAKS_BELOW must be a migration number, such as 17'
 [[ -n ${DESCRIPTION:-} ]] && build_args+=(--build-arg "DESCRIPTION=$DESCRIPTION")
 
 commit=$(git rev-parse HEAD)
@@ -62,6 +71,17 @@ trap cleanup EXIT
 #    .cache, node_modules) are not in the archive at all.
 mkdir "$work/context"
 git archive --format=tar HEAD | tar -x -C "$work/context"
+schema_latest=$(find "$work/context/backend/migrations" -maxdepth 1 -name '*.sql' -printf '%f\n' | grep -oE '^[0-9]+' | sort -n | tail -1 || true)
+schema_latest=$((10#${schema_latest:-0}))
+min_schema=$(grep -oE 'MinSchemaVersion( int64)? *= *[0-9]+' "$work/context/backend/internal/platform/database/database.go" | grep -oE '[0-9]+$' || true)
+((schema_latest > 0)) && [[ -n $min_schema ]] || fail 'could not read the schema versions from the committed source'
+((min_schema <= schema_latest)) || fail "MinSchemaVersion $min_schema is newer than the latest migration $schema_latest"
+# Above its own latest migration, a release would declare itself broken.
+[[ -z $breaks_below ]] || ((breaks_below <= schema_latest)) \
+  || fail "SCHEMA_BREAKS_BELOW $breaks_below is above this release's latest migration $schema_latest"
+schema_label=io.github.mleager.ecom.schema
+build_args+=(--label "$schema_label.latest=$schema_latest" --label "$schema_label.minimum=$min_schema")
+[[ -z $breaks_below ]] || build_args+=(--label "$schema_label.breaks-below=$breaks_below")
 printf 'Building %s from %s...\n' "$image" "${commit:0:12}" >&2
 docker build "${build_args[@]}" --build-arg "REVISION=$commit" -t "$image" "$work/context" >"$work/build.log" 2>&1 \
   || { tail -30 "$work/build.log" >&2; fail 'image build failed'; }
@@ -76,6 +96,9 @@ label() { inspect "{{index .Config.Labels \"org.opencontainers.image.$1\"}}"; }
 [[ $(label revision) == "$commit" && $(label version) == "$version" ]] || fail 'revision or version label does not match'
 [[ $(inspect '{{index .Config.Labels "io.github.mleager.ecom.variant"}}') == "$variant" && $(label title) == "ecom-$variant" ]] \
   || fail 'variant or title label does not match'
+schema() { inspect "{{index .Config.Labels \"$schema_label.$1\"}}"; }
+[[ $(schema latest) == "$schema_latest" && $(schema minimum) == "$min_schema" && $(schema breaks-below) == "$breaks_below" ]] \
+  || fail 'schema labels do not match the committed source'
 [[ $(label source) == https://github.com/mleager/Ecom-Base ]] || fail 'source label does not name the repository'
 size_mb=$(inspect '{{.Size}}' | awk '{printf "%.1f", $1 / 1000000}')
 runtime_base=$(grep -m1 -oE '^FROM gcr\.io/distroless/[^ ]+' "$work/context/Dockerfile" | cut -d' ' -f2)
@@ -109,12 +132,11 @@ bundle_check=$(docker run --rm -e APP_ENV=production -e DB_HOST=127.0.0.1 -e DB_
 # 3. Versions recorded in the committed source.
 cd -- "$work/context"
 migrations=$(find backend/migrations -maxdepth 1 -name '*.sql' | wc -l)
-min_schema=$(grep -oE 'MinSchemaVersion( int64)? *= *[0-9]+' backend/internal/platform/database/database.go | grep -oE '[0-9]+$')
 openapi=$(grep -m1 -E '^  version:' docs/api/openapi.yaml | awk '{print $2}')
 fixture=$(python3 -c 'import json; print(json.load(open("fixtures/catalog.v1.json"))["version"])')
 contract=$(grep -m1 -oE 'Contract version [0-9]+' docs/backend/OBSERVABILITY.md | grep -oE '[0-9]+$')
 go_directive=$(awk '$1 == "go" {print $2; exit}' go.mod)
-for value in "$min_schema" "$openapi" "$fixture" "$contract" "$go_directive"; do
+for value in "$openapi" "$fixture" "$contract" "$go_directive"; do
   [[ -n $value ]] || fail 'could not read a version from the committed source'
 done
 
@@ -136,7 +158,7 @@ row() { printf '| %s | %s |\n' "$1" "$2"; }
   row 'Contents added to the base' "\`/usr/local/bin/{api,migrate,reconcile,maintain,db-bootstrap}\`, \`/app/dist\` ($dist_files files), \`/etc/ssl/rds/global-bundle.pem\` (public RDS CAs); no \`.env\`, key, private certificate, \`.cache\`, \`.git\`, \`node_modules\`, fixture bundle or source map"
   row 'Labels' "\`version=$(label version)\`, \`variant=$variant\`, \`revision=$(label revision | cut -c1-12)…\`, \`source\` names the GitHub repository, \`base.digest\` matches the runtime base"
   row 'Description' "$(label description)"
-  row 'Schema' "$migrations migrations; readiness minimum version $min_schema"
+  row 'Schema' "$migrations migrations; \`schema.latest=$schema_latest\`, \`schema.minimum=$min_schema\`, $([[ -n $breaks_below ]] && printf '`schema.breaks-below=%s`' "$breaks_below" || printf 'no `schema.breaks-below` declared')"
   row 'OpenAPI' "$openapi"
   row 'Fixture data' "version $fixture"
   row 'Observability contract' "version $contract"
@@ -153,14 +175,18 @@ row() { printf '| %s | %s |\n' "$1" "$2"; }
   row 'Docker Engine' "$(docker version -f '{{.Server.Version}}')"
   row 'Buildx' "$(docker buildx version | awk '{print $2}')"
   row 'Compose' "$(docker compose version --short)"
-  row 'Go' "$(go version | awk '{print $3}')"
-  row 'Node / npm' "$(node --version) / $(npm --version)"
+  # CI builds the image without these; its test jobs install them.
+  tool() { command -v "$1" >/dev/null && "$@" 2>&1 || true; }
+  found() { row "$1" "${2:-not installed}"; }
+  found 'Go' "$(tool go version | awk '{print $3}')"
+  found 'Node' "$(tool node --version)"
+  found 'npm' "$(tool npm --version)"
   row 'Playwright' "$playwright"
-  row 'goose' "$(goose -version 2>&1 | awk '{print $3}')"
-  row 'sqlc' "$(sqlc version)"
-  row 'govulncheck' "$(govulncheck -version 2>&1 | awk '/Scanner/ {print $2}')"
-  row 'OpenSSL' "$(openssl version | awk '{print $2}')"
-  row 'Git' "$(git --version | awk '{print $3}')"
+  found 'goose' "$(tool goose -version | awk '{print $3}')"
+  found 'sqlc' "$(tool sqlc version)"
+  found 'govulncheck' "$(tool govulncheck -version | awk '/Scanner/ {print $2}')"
+  found 'OpenSSL' "$(tool openssl version | awk '{print $2}')"
+  found 'Git' "$(tool git --version | awk '{print $3}')"
 } >"${output:-/dev/stdout}"
 printf 'PASS: %s built from %s and checked (user 65532, labels, contents).\n' "$image" "${commit:0:12}" >&2
 ! $dirty || printf 'Note: the working tree has uncommitted changes; they are not in the image or the evidence.\n' >&2
