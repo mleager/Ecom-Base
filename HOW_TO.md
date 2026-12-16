@@ -312,8 +312,10 @@ workflow. It never runs by itself.
 **Before a release,** run everything in this order: `check`,
 `integration --race`, `npm run typecheck`, `npm test`, `npm run build`,
 `npm run test:e2e`, `npm run test:e2e:https`, then
-[`deploy-verify`](#verify-the-deployment-end-to-end). The release workflow
-repeats the first four; it doesn't run the browser or deployment tests.
+[`deploy-verify`](#verify-the-deployment-end-to-end). The `ci` workflow runs
+the first four, plus an image build and scan, on every pull request and push
+to `main`; the release workflow repeats them. Neither runs the browser or
+deployment tests.
 
 ## 7. The release image
 

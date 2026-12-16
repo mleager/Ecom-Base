@@ -1,0 +1,99 @@
+# Runs the release's tests on every pull request and every push to main, so a
+# tag only fails for release reasons (docs/RELEASE.md). The test jobs match
+# release.yml's; keep them in step. Nothing is pushed, signed or uploaded.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# Named explicitly, bash also runs with pipefail.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      - run: bash scripts/dev.sh check
+
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+      # The same image, roles and settings as local development. init-env
+      # generates passwords that exist only on this runner.
+      - name: Start PostgreSQL
+        run: |
+          bash scripts/dev.sh init-env
+          docker compose --env-file .env -f compose.yaml pull --quiet postgres
+          bash scripts/dev.sh database
+      - run: bash scripts/dev.sh integration --race
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/package.json
+          package-manager-cache: false
+      - run: npm ci --strict-peer-deps --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+
+  # Builds, checks and scans the image as release.yml does, under a version that
+  # is never published. A scan failure can come from a newly published CVE
+  # rather than this change; the summary lists the blocking findings.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check the image
+        run: bash scripts/release-evidence.sh 0.0.0 "$RUNNER_TEMP/evidence.md"
+      - name: Scan the image
+        id: scan
+        run: bash scripts/image-scan.sh ecom-base:0.0.0 "$RUNNER_TEMP/scan"
+      - name: Write the summary
+        if: ${{ !cancelled() && steps.scan.outcome != 'skipped' }}
+        run: |
+          {
+            printf '## Trivy scan\n\n'
+            cat "$RUNNER_TEMP/scan/trivy.md"
+            printf '\n'
+            cat "$RUNNER_TEMP/evidence.md" 2>/dev/null || true
+          } >>"$GITHUB_STEP_SUMMARY"
