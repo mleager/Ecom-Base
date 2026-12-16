@@ -8,6 +8,7 @@ import type { ApiClient } from '../../shared/api/client';
 import type { User } from '../../shared/api/contracts';
 import { AuthProvider } from './AuthProvider';
 import { anonymousApi, testCoordinator, unauthorized } from '../../test/sessionDoubles';
+import { settle } from '../../test/settle';
 import { safeReturnTo } from './returnTo';
 import { validateAuth } from './validation';
 
@@ -120,7 +121,7 @@ test('login reads the profile before publishing identity, replaces the URL and n
   const { api } = await setup('/login?returnTo=https%3A%2F%2Fevil.example');
   const user = await fill('login');
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
-  await screen.findByText('Signed in as Alex');
+  await screen.findByText('Signed in as Alex'); await settle();
   expect(api.login).toHaveBeenCalledOnce();
   expect(api.getMe.mock.calls[0]?.[0]).toBe(tokens.access_token);
   expect(screen.getByLabelText('Current URL').textContent).toBe('/');

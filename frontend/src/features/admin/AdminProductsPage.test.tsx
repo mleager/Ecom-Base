@@ -72,7 +72,7 @@ test('explicit read retry clears errors and focuses the page without repeating a
   const f = await setup('/admin/products', (api) => api.listAdminProducts.mockRejectedValueOnce(new ApiRequestError('http', 'unavailable', 'Unavailable', 503)).mockResolvedValue([product()]));
   await screen.findByRole('button', { name: 'Try again' }); const refreshes = f.api.refresh.mock.calls.length;
   fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await ready(); expect(f.api.listAdminProducts).toHaveBeenCalledTimes(2); expect(f.api.refresh).toHaveBeenCalledTimes(refreshes);
-  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Administrator products' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Administrator products' })));
 });
 test('current-role denial removes old rows and requires explicit account rechecking', async () => {
   const f = await setup(); await ready(); f.api.listAdminProducts.mockRejectedValue(new ApiRequestError('http', 'forbidden', 'Forbidden', 403));

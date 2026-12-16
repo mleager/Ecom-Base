@@ -9,6 +9,7 @@ import type { SessionController } from '../auth/session';
 import { ApiRequestError } from '../../shared/api/client';
 import type { Product, User } from '../../shared/api/contracts';
 import { anonymousApi, coordinatorHub, unauthorized } from '../../test/sessionDoubles';
+import { settle } from '../../test/settle';
 import { CreateProductPage } from './CreateProductPage';
 import { safeReturnTo } from '../auth/returnTo';
 
@@ -27,22 +28,22 @@ async function setup(prepare?: (api: ReturnType<typeof anonymousApi>) => void, p
     </Route></Route><Route path="away" element={<p>Away</p>} /><Route path="login" element={<p>Sign in again</p>} /></Routes>
     <Link to="/away">Leave page</Link><Link to="/admin/products/new">Return to creation</Link>
   </AuthProvider></MemoryRouter></StrictMode>);
-  await screen.findByRole('heading', { level: 1, name: /Create administrator product|Access denied/ }); return { api, get session() { return session; }, ...view };
+  await screen.findByRole('heading', { level: 1, name: /Create administrator product|Access denied/ }); await settle(); return { api, get session() { return session; }, ...view };
 }
 function fill() { for (const [label, value] of [['SKU (required)', ' SKU-1 '], ['Product name (required)', 'Draft product'], ['Description', ' Draft description '], ['Image URL', ''], ['Unit price in cents (required)', ' 00123 ']]) fireEvent.change(screen.getByLabelText(label!), { target: { value } }); }
 function submit() { fireEvent.submit(screen.getByRole('form', { name: 'Create product' })); }
 const http = (status: number, code: string) => new ApiRequestError('http', code, 'Rejected', status);
 test('creation uses native field values, canonical results and context-preserving detail/stock links', async () => {
-  const f = await setup(); fill(); submit(); await screen.findByRole('heading', { name: 'Product created' });
+  const f = await setup(); fill(); submit(); await screen.findByRole('heading', { name: 'Product created' }); await settle();
   expect(f.api.createProduct).toHaveBeenCalledOnce(); expect(f.api.createProduct.mock.calls[0]?.[1]).toEqual({ sku: 'SKU-1', name: 'Draft product', description: 'Draft description', image_url: '', unit_price_cents: 123 });
   expect(screen.getByText('Canonical product')).not.toBeNull(); expect(screen.getByText('$3.21')).not.toBeNull(); expect(screen.queryByText('Draft product')).toBeNull(); expect(screen.queryByRole('form')).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Product created' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Product created' })));
   expect(screen.getByRole('link', { name: 'View inventory' }).getAttribute('href')).toBe(`/admin/products/${id}/inventory?is_active=false&limit=7&offset=14`);
   expect(screen.getByRole('link', { name: 'Back to products' }).getAttribute('href')).toBe('/admin/products?is_active=false&limit=7&offset=14');
   for (const method of ['listAdminProducts', 'getAdminInventory', 'updateProduct', 'adjustInventory', 'retireProduct'] as const) expect(f.api[method]).not.toHaveBeenCalled();
 });
 test('validation focuses linked errors and never sends an invalid form', async () => {
-  const f = await setup(); submit(); const alert = await screen.findByRole('alert'); expect(document.activeElement).toBe(alert); expect(f.api.createProduct).not.toHaveBeenCalled();
+  const f = await setup(); submit(); const alert = await screen.findByRole('alert'); await waitFor(() => expect(document.activeElement).toBe(alert)); expect(f.api.createProduct).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('link', { name: /^SKU:/ })); expect(document.activeElement).toBe(screen.getByLabelText('SKU (required)'));
   fill(); fireEvent.change(screen.getByLabelText('Description'), { target: { value: '🛍'.repeat(4001) } }); submit(); expect(screen.getByLabelText('Description').getAttribute('aria-invalid')).toBe('true'); expect(f.api.createProduct).not.toHaveBeenCalled();
 });
