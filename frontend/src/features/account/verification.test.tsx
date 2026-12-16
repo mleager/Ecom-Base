@@ -6,6 +6,7 @@ import { expect, test } from 'vitest';
 import { AppRoutes } from '../../app/routes';
 import { ApiRequestError } from '../../shared/api/client';
 import { anonymousApi, coordinatorHub } from '../../test/sessionDoubles';
+import { settle } from '../../test/settle';
 import { AuthProvider } from '../auth/AuthProvider';
 import { captureVerificationIntent, createVerificationIntentStore, installVerificationNavigation, VerificationIntentProvider } from './VerificationIntent';
 
@@ -60,7 +61,7 @@ test('request validates and submits current password once without retaining it, 
   fireEvent.submit(form); expect(api.requestVerification).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Password to send verification (required)'), { target: { value: current } });
   fireEvent.submit(form); fireEvent.submit(form);
-  await screen.findByText(/mail server accepted/);
+  await screen.findByText(/mail server accepted/); await settle();
   expect(api.requestVerification).toHaveBeenCalledOnce();
   expect(api.requestVerification.mock.calls[0]?.[1]).toEqual({ current_password: current });
   expect(screen.getByLabelText<HTMLInputElement>('Password to send verification (required)').value).toBe('');

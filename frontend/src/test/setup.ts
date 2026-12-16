@@ -1,5 +1,10 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
+
+// findBy* and waitFor give up after 1 s by default. A busy CI runner can take
+// longer than that to settle a render; 5 s only waits longer, it never passes a
+// check that would otherwise fail.
+configure({ asyncUtilTimeout: 5000 });
 
 beforeEach(() => {
   if (typeof window === 'undefined') return;

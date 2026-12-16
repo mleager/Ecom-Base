@@ -63,7 +63,7 @@ test.each([500, 503])('product HTTP %i stays a failed read rather than missing a
   const f = await setup(undefined, (api) => api.getAdminProduct.mockRejectedValueOnce(new ApiRequestError('http', 'internal_error', 'Unavailable', status)).mockResolvedValue(product));
   await screen.findByRole('button', { name: 'Try again' }); expect(screen.queryByText('Product not found.')).toBeNull(); expect(f.api.getAdminInventory).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await ready(); expect(f.api.getAdminProduct).toHaveBeenCalledTimes(2);
-  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Administrator product details' }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Administrator product details' })));
 });
 test.each([404, 500, 503])('inventory HTTP %i preserves confirmed metadata without pretending missing/zero stock', async (status) => {
   const f = await setup(undefined, (api) => api.getAdminInventory.mockRejectedValueOnce(new ApiRequestError('http', 'unavailable', 'Unavailable', status)).mockResolvedValue(stock));

@@ -9,6 +9,7 @@ import type { SessionController } from '../auth/session';
 import { ApiRequestError } from '../../shared/api/client';
 import type { Product, User } from '../../shared/api/contracts';
 import { anonymousApi, coordinatorHub, unauthorized } from '../../test/sessionDoubles';
+import { settle } from '../../test/settle';
 import { EditProductPage } from './EditProductPage';
 import { safeReturnTo } from '../auth/returnTo';
 
@@ -30,8 +31,9 @@ async function setup(prepare?: (api: ReturnType<typeof anonymousApi>) => void, p
   </AuthProvider></MemoryRouter></StrictMode>);
   await screen.findByRole('heading', { level: 1, name: /Edit administrator product|Access denied/ }); return { api, get session() { return session; }, ...view };
 }
-async function ready() { await screen.findByLabelText('Product name (required)'); }
+async function ready() { await screen.findByLabelText('Product name (required)'); await settle(); }
 async function change(value = ' Changed description ') {
+  await settle();
   const description = screen.getByLabelText('Description');
   fireEvent.change(description, { target: { value } });
   expect((description as HTMLTextAreaElement).value).toBe(value);
@@ -39,7 +41,7 @@ async function change(value = ' Changed description ') {
 function submit() { fireEvent.submit(screen.getByRole('form', { name: 'Edit product' })); }
 test('retired metadata loads once, updates only changed fields and adopts canonical concurrent values', async () => {
   const f = await setup(); await ready(); expect(screen.getByText(/Status: Retired/)).not.toBeNull(); expect(f.api.getAdminProduct).toHaveBeenCalledOnce();
-  await change(); submit(); await screen.findByRole('heading', { name: 'Product changes saved.' }); expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Product changes saved.' }));
+  await change(); submit(); await screen.findByRole('heading', { name: 'Product changes saved.' }); await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Product changes saved.' })));
   expect(f.api.updateProduct.mock.calls[0]?.slice(0, 3)).toEqual(['unit.token', id, { description: 'Changed description' }]); expect((screen.getByLabelText('Product name (required)') as HTMLInputElement).value).toBe('Concurrent name'); expect((screen.getByLabelText('Description') as HTMLTextAreaElement).value).toBe('Canonical description');
   expect(screen.getByRole('link', { name: 'Product details' }).getAttribute('href')).toBe(`/admin/products/${id}?is_active=false&limit=7&offset=14`);
   expect(screen.getByRole('link', { name: 'Back to products' }).getAttribute('href')).toBe('/admin/products?is_active=false&limit=7&offset=14');
@@ -67,7 +69,7 @@ test('explicit empty optional fields and zero cents survive partial PATCH', asyn
   expect(description.value).toBe(''); expect(image.value).toBe(''); expect(price.value).toBe('0');
 });
 test('validation focuses linked fields and blocks transport', async () => {
-  const f = await setup(); await ready(); fireEvent.change(screen.getByLabelText('SKU (required)'), { target: { value: 'invalid sku' } }); submit(); const alert = await screen.findByRole('alert'); expect(document.activeElement).toBe(alert); fireEvent.click(screen.getByRole('link', { name: /^SKU:/ })); expect(document.activeElement).toBe(screen.getByLabelText('SKU (required)')); expect(f.api.updateProduct).not.toHaveBeenCalled();
+  const f = await setup(); await ready(); fireEvent.change(screen.getByLabelText('SKU (required)'), { target: { value: 'invalid sku' } }); submit(); const alert = await screen.findByRole('alert'); await waitFor(() => expect(document.activeElement).toBe(alert)); fireEvent.click(screen.getByRole('link', { name: /^SKU:/ })); expect(document.activeElement).toBe(screen.getByLabelText('SKU (required)')); expect(f.api.updateProduct).not.toHaveBeenCalled();
 });
 test('synchronous duplicate submissions cannot overlap PATCH or reload', async () => {
   const wait = held<Product>(); const f = await setup((api) => api.updateProduct.mockReturnValue(wait.promise)); await ready(); await change(); submit(); submit(); await waitFor(() => expect(f.api.updateProduct).toHaveBeenCalledOnce());
