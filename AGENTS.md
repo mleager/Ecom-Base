@@ -40,6 +40,7 @@ Browser tests are heavy: run one suite at a time, and never the browser and inte
 - **The runtime database role is least-privilege.** A new column the API writes needs a grant in a migration.
 - **Contracts are versioned.** Changing operations in `docs/api/openapi.yaml` or metrics in `docs/backend/OBSERVABILITY.md` is a contract change; renames are breaking.
 - **Dependencies:** exact pins only, versions at least two weeks old, images pinned by digest, GitHub Actions pinned to a commit SHA.
+- **Security releases** (a release whose notes list security fixes, such as a Go point release) may be adopted before they are two weeks old, when the fix applies to this repository. Record the release date, the fixes and the adoption date next to the pin.
 - **Secrets:** never read values from `.env*` or `.cache/` (fixture bundles, certificates) into code, docs, logs or output. `VITE_*` values are public.
 - **A published version never changes.** Fault variants live on `variant/*` branches that are never merged.
 - **Ask first** before anything that touches AWS, pushes, publishes an image or sends real mail.

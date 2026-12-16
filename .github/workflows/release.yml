@@ -58,12 +58,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-go
-      # Temporary: the throwaway pipeline test may run before Go 1.27.5 can be
-      # adopted (2026-12-18). Every other release still fails on a reachable
-      # vulnerability. Remove this with the Go upgrade.
       - run: bash scripts/dev.sh check
-        env:
-          GOVULNCHECK_WARN: ${{ needs.parse.outputs.variant == 'pipeline-test' && '1' || '' }}
 
   integration:
     needs: parse

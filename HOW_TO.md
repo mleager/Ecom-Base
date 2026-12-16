@@ -35,7 +35,7 @@ arguments prints its usage.
 
 | Need | Check |
 |---|---|
-| Go 1.26 or newer (1.27.3 verified) | `go version` |
+| Go 1.26 or newer (1.27.5 verified) | `go version` |
 | goose 3.27+ (3.28.0 verified), sqlc 1.31.1, govulncheck 1.9.0 on `PATH` | `goose -version`, `sqlc version`, `govulncheck -version` |
 | Docker Engine with Compose v2 and Buildx | `docker compose version`, `docker buildx version` |
 | Node 24.20.0 and npm 11.19.0, exactly | `node -v`, `npm -v` (`nvm use 24.20.0`) |
@@ -269,7 +269,6 @@ development data.
 
 ```bash
 bash scripts/dev.sh check                 # gofmt, sqlc vet, generated code, goose validate, go vet, govulncheck (network), go test
-GOVULNCHECK_WARN=1 bash scripts/dev.sh check  # the same, but known vulnerabilities only warn
 bash scripts/dev.sh test --race           # unit tests with the race detector
 bash scripts/dev.sh integration --race    # all PostgreSQL integration tests (about 5 minutes)
 ```

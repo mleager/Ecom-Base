@@ -320,15 +320,7 @@ check)
   go vet ./...
   # Reachable known vulnerabilities fail the check; it queries vuln.go.dev, so it needs network access.
   command -v govulncheck >/dev/null || fail 'govulncheck is required: go install golang.org/x/vuln/cmd/govulncheck@v1.9.0'
-  # GOVULNCHECK_WARN=1 only reports them (exit 3), for when the fixed version is
-  # too new to adopt. Any other failure still stops the check.
-  vulnerabilities=0
-  govulncheck ./... || vulnerabilities=$?
-  if [[ $vulnerabilities -eq 3 && ${GOVULNCHECK_WARN:-} == 1 ]]; then
-    printf 'WARNING: reachable vulnerabilities (above) ignored: GOVULNCHECK_WARN=1.\n' >&2
-  elif [[ $vulnerabilities -ne 0 ]]; then
-    fail 'govulncheck failed.'
-  fi
+  govulncheck ./... || fail 'govulncheck failed.'
   go test ./...
   ;;
 *) usage ;;
