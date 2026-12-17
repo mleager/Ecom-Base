@@ -87,6 +87,7 @@ Build host: Ubuntu 24.04.5, Docker Engine 28.3.3, Buildx 0.26.1, Compose 2.39.1,
 | `publish` | Creates the GitHub Release: digest, verify command, scan summary, evidence and the full Trivy report |
 
 - **Schema labels.** Every image says which schema it ships and needs: `io.github.mleager.ecom.schema.latest`, `.minimum` and, when declared, `.breaks-below`. A deployment tool uses them to tell whether a rollback is safe.
+- **The tests have already passed on the PR.** `ci.yml` runs the same `go`, `integration` and `frontend` jobs on every pull request and push to `main`, and builds and scans the image without publishing it. Branch rules on `main` require them, so a release tag fails only for release reasons. Keep the test jobs in both workflows in step.
 - **Browser tests are separate.** They are too slow for every release, so `browser-tests.yml` is started by hand.
 - **Tool versions** are pinned in `.github/versions.env`, the Dockerfile, `frontend/package.json` and its lockfile, and `compose.yaml`.
 

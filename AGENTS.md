@@ -13,7 +13,7 @@ Project 1 of the Commerce Reliability Lab: a Go API, a React SPA and PostgreSQL,
 | `frontend/tests/` | Playwright: `e2e` (real API and database per test), `e2e-https`, `deploy` |
 | `infrastructure/terraform/` | AWS development stack: one root in `environments/development`, modules per layer |
 | `scripts/` | `dev.sh` (setup, run, tests, deployment), `fixture.sh`, `certs.sh`, and the release checks `release-tag.sh`, `release-evidence.sh`, `image-scan.sh` |
-| `.github/` | `release.yml` (an annotated tag publishes an image), `browser-tests.yml` (manual), and their tool versions in `versions.env` |
+| `.github/` | `ci.yml` (the release's tests and an unpublished image build on every PR and push to `main`), `release.yml` (an annotated tag publishes an image), `browser-tests.yml` (manual), and their tool versions in `versions.env` |
 | `docs/` | Design docs by area: `api/`, `backend/`, `frontend/`, `terraform/` |
 
 ## Commands
