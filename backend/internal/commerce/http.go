@@ -162,7 +162,7 @@ func (h *Handler) listProducts(_ http.ResponseWriter, r *http.Request) (any, err
 }
 
 func (h *Handler) getProduct(_ http.ResponseWriter, r *http.Request) (any, error) {
-	return h.service.GetProduct(r.Context(), chi.URLParam(r, "id"))
+	return h.service.GetPublicProduct(r.Context(), chi.URLParam(r, "id"))
 }
 
 func (h *Handler) listAdminProducts(_ http.ResponseWriter, r *http.Request) (any, error) {
