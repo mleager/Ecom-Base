@@ -21,8 +21,8 @@ func (q *Queries) CreateInventory(ctx context.Context, productID pgtype.UUID) er
 }
 
 const createProduct = `-- name: CreateProduct :one
-INSERT INTO products (id, sku, name, description, image_url, unit_price_cents)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, sku, name, description, image_url, unit_price_cents, is_active, created_at, updated_at
+INSERT INTO products (id, sku, name, description, image_location, unit_price_cents)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, sku, name, description, image_location, unit_price_cents, is_active, created_at, updated_at
 `
 
 type CreateProductParams struct {
@@ -30,7 +30,7 @@ type CreateProductParams struct {
 	Sku            string
 	Name           string
 	Description    pgtype.Text
-	ImageUrl       pgtype.Text
+	ImageLocation  pgtype.Text
 	UnitPriceCents int64
 }
 
@@ -40,7 +40,7 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		arg.Sku,
 		arg.Name,
 		arg.Description,
-		arg.ImageUrl,
+		arg.ImageLocation,
 		arg.UnitPriceCents,
 	)
 	var i Product
@@ -49,7 +49,7 @@ func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (P
 		&i.Sku,
 		&i.Name,
 		&i.Description,
-		&i.ImageUrl,
+		&i.ImageLocation,
 		&i.UnitPriceCents,
 		&i.IsActive,
 		&i.CreatedAt,
@@ -87,7 +87,7 @@ func (q *Queries) GetAdminInventory(ctx context.Context, id pgtype.UUID) (GetAdm
 }
 
 const getAdminProduct = `-- name: GetAdminProduct :one
-SELECT p.id, p.sku, p.name, p.description, p.image_url, p.unit_price_cents, p.is_active, p.created_at, p.updated_at, i.product_id AS inventory_product_id,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents, p.is_active, p.created_at, p.updated_at, i.product_id AS inventory_product_id,
  COALESCE(i.quantity_on_hand - i.quantity_reserved, 0)::integer AS available_quantity
 FROM products AS p
 LEFT JOIN inventory AS i ON i.product_id = p.id
@@ -108,7 +108,7 @@ func (q *Queries) GetAdminProduct(ctx context.Context, id pgtype.UUID) (GetAdmin
 		&i.Product.Sku,
 		&i.Product.Name,
 		&i.Product.Description,
-		&i.Product.ImageUrl,
+		&i.Product.ImageLocation,
 		&i.Product.UnitPriceCents,
 		&i.Product.IsActive,
 		&i.Product.CreatedAt,
@@ -136,7 +136,7 @@ func (q *Queries) GetInventory(ctx context.Context, productID pgtype.UUID) (Inve
 }
 
 const listAdminProducts = `-- name: ListAdminProducts :many
-SELECT p.id, p.sku, p.name, p.description, p.image_url, p.unit_price_cents, p.is_active, p.created_at, p.updated_at, i.product_id AS inventory_product_id,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents, p.is_active, p.created_at, p.updated_at, i.product_id AS inventory_product_id,
  COALESCE(i.quantity_on_hand - i.quantity_reserved, 0)::integer AS available_quantity
 FROM products AS p
 LEFT JOIN inventory AS i ON i.product_id = p.id
@@ -179,7 +179,7 @@ func (q *Queries) ListAdminProducts(ctx context.Context, arg ListAdminProductsPa
 			&i.Product.Sku,
 			&i.Product.Name,
 			&i.Product.Description,
-			&i.Product.ImageUrl,
+			&i.Product.ImageLocation,
 			&i.Product.UnitPriceCents,
 			&i.Product.IsActive,
 			&i.Product.CreatedAt,
@@ -251,22 +251,22 @@ const updateProduct = `-- name: UpdateProduct :one
 UPDATE products SET
  sku = COALESCE($1::text, sku), name = COALESCE($2::text, name),
  description = CASE WHEN $3::boolean THEN $4::text ELSE description END,
- image_url = CASE WHEN $5::boolean THEN $6::text ELSE image_url END,
+ image_location = CASE WHEN $5::boolean THEN $6::text ELSE image_location END,
  unit_price_cents = COALESCE($7::bigint, unit_price_cents),
  is_active = COALESCE($8::boolean, is_active), updated_at = now()
-WHERE id = $9 RETURNING id, sku, name, description, image_url, unit_price_cents, is_active, created_at, updated_at
+WHERE id = $9 RETURNING id, sku, name, description, image_location, unit_price_cents, is_active, created_at, updated_at
 `
 
 type UpdateProductParams struct {
-	Sku            pgtype.Text
-	Name           pgtype.Text
-	SetDescription bool
-	Description    pgtype.Text
-	SetImageUrl    bool
-	ImageUrl       pgtype.Text
-	UnitPriceCents pgtype.Int8
-	IsActive       pgtype.Bool
-	ID             pgtype.UUID
+	Sku              pgtype.Text
+	Name             pgtype.Text
+	SetDescription   bool
+	Description      pgtype.Text
+	SetImageLocation bool
+	ImageLocation    pgtype.Text
+	UnitPriceCents   pgtype.Int8
+	IsActive         pgtype.Bool
+	ID               pgtype.UUID
 }
 
 func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error) {
@@ -275,8 +275,8 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 		arg.Name,
 		arg.SetDescription,
 		arg.Description,
-		arg.SetImageUrl,
-		arg.ImageUrl,
+		arg.SetImageLocation,
+		arg.ImageLocation,
 		arg.UnitPriceCents,
 		arg.IsActive,
 		arg.ID,
@@ -287,7 +287,7 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (P
 		&i.Sku,
 		&i.Name,
 		&i.Description,
-		&i.ImageUrl,
+		&i.ImageLocation,
 		&i.UnitPriceCents,
 		&i.IsActive,
 		&i.CreatedAt,

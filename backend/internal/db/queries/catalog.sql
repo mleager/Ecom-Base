@@ -1,5 +1,5 @@
 -- name: CreateProduct :one
-INSERT INTO products (id, sku, name, description, image_url, unit_price_cents)
+INSERT INTO products (id, sku, name, description, image_location, unit_price_cents)
 VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
 
 -- name: CreateInventory :exec
@@ -9,7 +9,7 @@ INSERT INTO inventory (product_id) VALUES ($1);
 UPDATE products SET
  sku = COALESCE(sqlc.narg(sku)::text, sku), name = COALESCE(sqlc.narg(name)::text, name),
  description = CASE WHEN sqlc.arg(set_description)::boolean THEN sqlc.narg(description)::text ELSE description END,
- image_url = CASE WHEN sqlc.arg(set_image_url)::boolean THEN sqlc.narg(image_url)::text ELSE image_url END,
+ image_location = CASE WHEN sqlc.arg(set_image_location)::boolean THEN sqlc.narg(image_location)::text ELSE image_location END,
  unit_price_cents = COALESCE(sqlc.narg(unit_price_cents)::bigint, unit_price_cents),
  is_active = COALESCE(sqlc.narg(is_active)::boolean, is_active), updated_at = now()
 WHERE id = sqlc.arg(id) RETURNING *;

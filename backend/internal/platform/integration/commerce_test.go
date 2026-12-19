@@ -256,7 +256,7 @@ func TestCommerce(t *testing.T) {
 			t.Fatal("product patch semantics failed")
 		}
 		var cleared bool
-		if err := f.migrator.QueryRow(f.ctx, `SELECT description IS NULL AND image_url IS NULL FROM products WHERE id=$1`, first.ID).Scan(&cleared); err != nil || !cleared {
+		if err := f.migrator.QueryRow(f.ctx, `SELECT description IS NULL AND image_location IS NULL FROM products WHERE id=$1`, first.ID).Scan(&cleared); err != nil || !cleared {
 			t.Fatal("product optional text was not cleared to SQL NULL")
 		}
 		for _, tc := range []struct {

@@ -222,7 +222,7 @@ type Product struct {
 	Sku            string
 	Name           string
 	Description    pgtype.Text
-	ImageUrl       pgtype.Text
+	ImageLocation  pgtype.Text
 	UnitPriceCents int64
 	IsActive       bool
 	CreatedAt      pgtype.Timestamptz

@@ -12,7 +12,7 @@ import (
 )
 
 const getProduct = `-- name: GetProduct :one
-SELECT p.id, p.sku, p.name, p.description, p.image_url, p.unit_price_cents,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents,
        p.is_active, (i.quantity_on_hand - i.quantity_reserved)::integer AS available_quantity
 FROM products AS p
 JOIN inventory AS i ON i.product_id = p.id
@@ -24,7 +24,7 @@ type GetProductRow struct {
 	Sku               string
 	Name              string
 	Description       pgtype.Text
-	ImageUrl          pgtype.Text
+	ImageLocation     pgtype.Text
 	UnitPriceCents    int64
 	IsActive          bool
 	AvailableQuantity int32
@@ -38,7 +38,7 @@ func (q *Queries) GetProduct(ctx context.Context, id pgtype.UUID) (GetProductRow
 		&i.Sku,
 		&i.Name,
 		&i.Description,
-		&i.ImageUrl,
+		&i.ImageLocation,
 		&i.UnitPriceCents,
 		&i.IsActive,
 		&i.AvailableQuantity,
@@ -47,7 +47,7 @@ func (q *Queries) GetProduct(ctx context.Context, id pgtype.UUID) (GetProductRow
 }
 
 const listProducts = `-- name: ListProducts :many
-SELECT p.id, p.sku, p.name, p.description, p.image_url, p.unit_price_cents,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents,
        p.is_active, (i.quantity_on_hand - i.quantity_reserved)::integer AS available_quantity
 FROM products AS p
 JOIN inventory AS i ON i.product_id = p.id
@@ -70,7 +70,7 @@ type ListProductsRow struct {
 	Sku               string
 	Name              string
 	Description       pgtype.Text
-	ImageUrl          pgtype.Text
+	ImageLocation     pgtype.Text
 	UnitPriceCents    int64
 	IsActive          bool
 	AvailableQuantity int32
@@ -90,7 +90,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.Sku,
 			&i.Name,
 			&i.Description,
-			&i.ImageUrl,
+			&i.ImageLocation,
 			&i.UnitPriceCents,
 			&i.IsActive,
 			&i.AvailableQuantity,

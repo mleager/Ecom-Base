@@ -73,7 +73,7 @@ func productView(p db.Product, available int32) Product {
 		SKU:               p.Sku,
 		Name:              p.Name,
 		Description:       p.Description.String,
-		ImageURL:          p.ImageUrl.String,
+		ImageURL:          p.ImageLocation.String,
 		UnitPriceCents:    p.UnitPriceCents,
 		IsActive:          p.IsActive,
 		AvailableQuantity: available,
@@ -121,7 +121,7 @@ func (s *Service) ListProducts(ctx context.Context, limit, offset int64, search 
 			SKU:               row.Sku,
 			Name:              row.Name,
 			Description:       row.Description.String,
-			ImageURL:          row.ImageUrl.String,
+			ImageURL:          row.ImageLocation.String,
 			UnitPriceCents:    row.UnitPriceCents,
 			IsActive:          row.IsActive,
 			AvailableQuantity: row.AvailableQuantity,
@@ -147,7 +147,7 @@ func (s *Service) GetProduct(ctx context.Context, productID string) (Product, er
 		SKU:               row.Sku,
 		Name:              row.Name,
 		Description:       row.Description.String,
-		ImageURL:          row.ImageUrl.String,
+		ImageURL:          row.ImageLocation.String,
 		UnitPriceCents:    row.UnitPriceCents,
 		IsActive:          row.IsActive,
 		AvailableQuantity: row.AvailableQuantity,
@@ -165,7 +165,7 @@ func (s *Service) CreateProduct(ctx context.Context, input ProductInput) (Produc
 	}
 
 	result, err := transact(ctx, s.pool, func(q *db.Queries) (Product, error) {
-		row, err := q.CreateProduct(ctx, db.CreateProductParams{ID: id, Sku: *input.SKU, Name: *input.Name, Description: optionalText(input.Description), ImageUrl: optionalText(input.ImageURL), UnitPriceCents: *input.UnitPriceCents})
+		row, err := q.CreateProduct(ctx, db.CreateProductParams{ID: id, Sku: *input.SKU, Name: *input.Name, Description: optionalText(input.Description), ImageLocation: optionalText(input.ImageURL), UnitPriceCents: *input.UnitPriceCents})
 		if err != nil {
 			return Product{}, err
 		}
@@ -199,7 +199,7 @@ func (s *Service) UpdateProduct(ctx context.Context, productID string, input Pro
 	}
 
 	result, err := transact(ctx, s.pool, func(q *db.Queries) (Product, error) {
-		row, err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, Sku: text(input.SKU), Name: text(input.Name), SetDescription: input.Description != nil, Description: optionalText(input.Description), SetImageUrl: input.ImageURL != nil, ImageUrl: optionalText(input.ImageURL), UnitPriceCents: price, IsActive: active})
+		row, err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, Sku: text(input.SKU), Name: text(input.Name), SetDescription: input.Description != nil, Description: optionalText(input.Description), SetImageLocation: input.ImageURL != nil, ImageLocation: optionalText(input.ImageURL), UnitPriceCents: price, IsActive: active})
 		if err != nil {
 			return Product{}, err
 		}
