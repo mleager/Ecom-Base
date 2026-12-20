@@ -8,20 +8,18 @@ import (
 	"ecom/backend/internal/commerce"
 )
 
-// TestProductsAfterContract runs this release against the schema the contract
-// migration (18) leaves: no sync trigger and no image_url. Every product
-// endpoint must still work, so the contract can land while this release runs.
+// TestProductsAfterContract checks the schema the contract migration (18)
+// leaves, with no sync trigger and no image_url, and runs every product
+// endpoint against it.
 func TestProductsAfterContract(t *testing.T) {
 	f := newTestDatabase(t)
 	api := newCatalogAPI(t, f)
-	for _, statement := range []string{
-		`DROP TRIGGER products_sync_image_location ON products`,
-		`DROP FUNCTION products_sync_image_location()`,
-		`ALTER TABLE products DROP COLUMN image_url`,
-	} {
-		if _, err := f.migrator.Exec(f.ctx, statement); err != nil {
-			t.Fatal(err)
-		}
+	var leftovers int
+	if err := f.migrator.QueryRow(f.ctx, `SELECT
+ (SELECT count(*) FROM information_schema.columns WHERE table_name='products' AND column_name='image_url') +
+ (SELECT count(*) FROM pg_trigger WHERE tgname='products_sync_image_location') +
+ (SELECT count(*) FROM pg_proc WHERE proname='products_sync_image_location')`).Scan(&leftovers); err != nil || leftovers != 0 {
+		t.Fatalf("contract left %d of image_url, its trigger and function: %v", leftovers, err)
 	}
 	seeded := seedCatalogProduct(t, f, "CONTRACT-SEED", "Contract seed", true)
 
