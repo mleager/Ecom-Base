@@ -1,6 +1,8 @@
 -- name: CreateProduct :one
-INSERT INTO products (id, sku, name, description, image_url, unit_price_cents)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+-- Products list their columns: sqlc expands * when it generates code, so a
+-- * here would still name image_url after the contract migration drops it.
+INSERT INTO products (id, sku, name, description, image_location, unit_price_cents)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, sku, name, description, image_location, unit_price_cents, is_active;
 
 -- name: CreateInventory :exec
 INSERT INTO inventory (product_id) VALUES ($1);
@@ -9,10 +11,10 @@ INSERT INTO inventory (product_id) VALUES ($1);
 UPDATE products SET
  sku = COALESCE(sqlc.narg(sku)::text, sku), name = COALESCE(sqlc.narg(name)::text, name),
  description = CASE WHEN sqlc.arg(set_description)::boolean THEN sqlc.narg(description)::text ELSE description END,
- image_url = CASE WHEN sqlc.arg(set_image_url)::boolean THEN sqlc.narg(image_url)::text ELSE image_url END,
+ image_location = CASE WHEN sqlc.arg(set_image_location)::boolean THEN sqlc.narg(image_location)::text ELSE image_location END,
  unit_price_cents = COALESCE(sqlc.narg(unit_price_cents)::bigint, unit_price_cents),
  is_active = COALESCE(sqlc.narg(is_active)::boolean, is_active), updated_at = now()
-WHERE id = sqlc.arg(id) RETURNING *;
+WHERE id = sqlc.arg(id) RETURNING id, sku, name, description, image_location, unit_price_cents, is_active;
 
 -- name: RetireProduct :execrows
 UPDATE products SET is_active = false, updated_at = now() WHERE id = $1;
@@ -21,7 +23,7 @@ UPDATE products SET is_active = false, updated_at = now() WHERE id = $1;
 SELECT * FROM inventory WHERE product_id = $1;
 
 -- name: ListAdminProducts :many
-SELECT sqlc.embed(p), i.product_id AS inventory_product_id,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents, p.is_active, i.product_id AS inventory_product_id,
  COALESCE(i.quantity_on_hand - i.quantity_reserved, 0)::integer AS available_quantity
 FROM products AS p
 LEFT JOIN inventory AS i ON i.product_id = p.id
@@ -32,7 +34,7 @@ ORDER BY p.name, p.id
 LIMIT sqlc.arg(page_limit)::bigint OFFSET sqlc.arg(page_offset)::bigint;
 
 -- name: GetAdminProduct :one
-SELECT sqlc.embed(p), i.product_id AS inventory_product_id,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents, p.is_active, i.product_id AS inventory_product_id,
  COALESCE(i.quantity_on_hand - i.quantity_reserved, 0)::integer AS available_quantity
 FROM products AS p
 LEFT JOIN inventory AS i ON i.product_id = p.id

@@ -21,8 +21,8 @@ func (q *Queries) CreateInventory(ctx context.Context, productID pgtype.UUID) er
 }
 
 const createProduct = `-- name: CreateProduct :one
-INSERT INTO products (id, sku, name, description, image_url, unit_price_cents)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, sku, name, description, image_url, unit_price_cents, is_active, created_at, updated_at
+INSERT INTO products (id, sku, name, description, image_location, unit_price_cents)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, sku, name, description, image_location, unit_price_cents, is_active
 `
 
 type CreateProductParams struct {
@@ -30,30 +30,40 @@ type CreateProductParams struct {
 	Sku            string
 	Name           string
 	Description    pgtype.Text
-	ImageUrl       pgtype.Text
+	ImageLocation  pgtype.Text
 	UnitPriceCents int64
 }
 
-func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (Product, error) {
+type CreateProductRow struct {
+	ID             pgtype.UUID
+	Sku            string
+	Name           string
+	Description    pgtype.Text
+	ImageLocation  pgtype.Text
+	UnitPriceCents int64
+	IsActive       bool
+}
+
+// Products list their columns: sqlc expands * when it generates code, so a
+// * here would still name image_url after the contract migration drops it.
+func (q *Queries) CreateProduct(ctx context.Context, arg CreateProductParams) (CreateProductRow, error) {
 	row := q.db.QueryRow(ctx, createProduct,
 		arg.ID,
 		arg.Sku,
 		arg.Name,
 		arg.Description,
-		arg.ImageUrl,
+		arg.ImageLocation,
 		arg.UnitPriceCents,
 	)
-	var i Product
+	var i CreateProductRow
 	err := row.Scan(
 		&i.ID,
 		&i.Sku,
 		&i.Name,
 		&i.Description,
-		&i.ImageUrl,
+		&i.ImageLocation,
 		&i.UnitPriceCents,
 		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -87,7 +97,7 @@ func (q *Queries) GetAdminInventory(ctx context.Context, id pgtype.UUID) (GetAdm
 }
 
 const getAdminProduct = `-- name: GetAdminProduct :one
-SELECT p.id, p.sku, p.name, p.description, p.image_url, p.unit_price_cents, p.is_active, p.created_at, p.updated_at, i.product_id AS inventory_product_id,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents, p.is_active, i.product_id AS inventory_product_id,
  COALESCE(i.quantity_on_hand - i.quantity_reserved, 0)::integer AS available_quantity
 FROM products AS p
 LEFT JOIN inventory AS i ON i.product_id = p.id
@@ -95,7 +105,13 @@ WHERE p.id = $1
 `
 
 type GetAdminProductRow struct {
-	Product            Product
+	ID                 pgtype.UUID
+	Sku                string
+	Name               string
+	Description        pgtype.Text
+	ImageLocation      pgtype.Text
+	UnitPriceCents     int64
+	IsActive           bool
 	InventoryProductID pgtype.UUID
 	AvailableQuantity  int32
 }
@@ -104,15 +120,13 @@ func (q *Queries) GetAdminProduct(ctx context.Context, id pgtype.UUID) (GetAdmin
 	row := q.db.QueryRow(ctx, getAdminProduct, id)
 	var i GetAdminProductRow
 	err := row.Scan(
-		&i.Product.ID,
-		&i.Product.Sku,
-		&i.Product.Name,
-		&i.Product.Description,
-		&i.Product.ImageUrl,
-		&i.Product.UnitPriceCents,
-		&i.Product.IsActive,
-		&i.Product.CreatedAt,
-		&i.Product.UpdatedAt,
+		&i.ID,
+		&i.Sku,
+		&i.Name,
+		&i.Description,
+		&i.ImageLocation,
+		&i.UnitPriceCents,
+		&i.IsActive,
 		&i.InventoryProductID,
 		&i.AvailableQuantity,
 	)
@@ -136,7 +150,7 @@ func (q *Queries) GetInventory(ctx context.Context, productID pgtype.UUID) (Inve
 }
 
 const listAdminProducts = `-- name: ListAdminProducts :many
-SELECT p.id, p.sku, p.name, p.description, p.image_url, p.unit_price_cents, p.is_active, p.created_at, p.updated_at, i.product_id AS inventory_product_id,
+SELECT p.id, p.sku, p.name, p.description, p.image_location, p.unit_price_cents, p.is_active, i.product_id AS inventory_product_id,
  COALESCE(i.quantity_on_hand - i.quantity_reserved, 0)::integer AS available_quantity
 FROM products AS p
 LEFT JOIN inventory AS i ON i.product_id = p.id
@@ -155,7 +169,13 @@ type ListAdminProductsParams struct {
 }
 
 type ListAdminProductsRow struct {
-	Product            Product
+	ID                 pgtype.UUID
+	Sku                string
+	Name               string
+	Description        pgtype.Text
+	ImageLocation      pgtype.Text
+	UnitPriceCents     int64
+	IsActive           bool
 	InventoryProductID pgtype.UUID
 	AvailableQuantity  int32
 }
@@ -175,15 +195,13 @@ func (q *Queries) ListAdminProducts(ctx context.Context, arg ListAdminProductsPa
 	for rows.Next() {
 		var i ListAdminProductsRow
 		if err := rows.Scan(
-			&i.Product.ID,
-			&i.Product.Sku,
-			&i.Product.Name,
-			&i.Product.Description,
-			&i.Product.ImageUrl,
-			&i.Product.UnitPriceCents,
-			&i.Product.IsActive,
-			&i.Product.CreatedAt,
-			&i.Product.UpdatedAt,
+			&i.ID,
+			&i.Sku,
+			&i.Name,
+			&i.Description,
+			&i.ImageLocation,
+			&i.UnitPriceCents,
+			&i.IsActive,
 			&i.InventoryProductID,
 			&i.AvailableQuantity,
 		); err != nil {
@@ -251,47 +269,55 @@ const updateProduct = `-- name: UpdateProduct :one
 UPDATE products SET
  sku = COALESCE($1::text, sku), name = COALESCE($2::text, name),
  description = CASE WHEN $3::boolean THEN $4::text ELSE description END,
- image_url = CASE WHEN $5::boolean THEN $6::text ELSE image_url END,
+ image_location = CASE WHEN $5::boolean THEN $6::text ELSE image_location END,
  unit_price_cents = COALESCE($7::bigint, unit_price_cents),
  is_active = COALESCE($8::boolean, is_active), updated_at = now()
-WHERE id = $9 RETURNING id, sku, name, description, image_url, unit_price_cents, is_active, created_at, updated_at
+WHERE id = $9 RETURNING id, sku, name, description, image_location, unit_price_cents, is_active
 `
 
 type UpdateProductParams struct {
-	Sku            pgtype.Text
-	Name           pgtype.Text
-	SetDescription bool
-	Description    pgtype.Text
-	SetImageUrl    bool
-	ImageUrl       pgtype.Text
-	UnitPriceCents pgtype.Int8
-	IsActive       pgtype.Bool
-	ID             pgtype.UUID
+	Sku              pgtype.Text
+	Name             pgtype.Text
+	SetDescription   bool
+	Description      pgtype.Text
+	SetImageLocation bool
+	ImageLocation    pgtype.Text
+	UnitPriceCents   pgtype.Int8
+	IsActive         pgtype.Bool
+	ID               pgtype.UUID
 }
 
-func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (Product, error) {
+type UpdateProductRow struct {
+	ID             pgtype.UUID
+	Sku            string
+	Name           string
+	Description    pgtype.Text
+	ImageLocation  pgtype.Text
+	UnitPriceCents int64
+	IsActive       bool
+}
+
+func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (UpdateProductRow, error) {
 	row := q.db.QueryRow(ctx, updateProduct,
 		arg.Sku,
 		arg.Name,
 		arg.SetDescription,
 		arg.Description,
-		arg.SetImageUrl,
-		arg.ImageUrl,
+		arg.SetImageLocation,
+		arg.ImageLocation,
 		arg.UnitPriceCents,
 		arg.IsActive,
 		arg.ID,
 	)
-	var i Product
+	var i UpdateProductRow
 	err := row.Scan(
 		&i.ID,
 		&i.Sku,
 		&i.Name,
 		&i.Description,
-		&i.ImageUrl,
+		&i.ImageLocation,
 		&i.UnitPriceCents,
 		&i.IsActive,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }

@@ -67,13 +67,15 @@ func (p *ProductInput) valid(create bool) bool {
 	return true
 }
 
-func productView(p db.Product, available int32) Product {
+// productView takes CreateProductRow; the other product rows list the same
+// columns, so they convert to it.
+func productView(p db.CreateProductRow, available int32) Product {
 	return Product{
 		ID:                idString(p.ID),
 		SKU:               p.Sku,
 		Name:              p.Name,
 		Description:       p.Description.String,
-		ImageURL:          p.ImageUrl.String,
+		ImageURL:          p.ImageLocation.String,
 		UnitPriceCents:    p.UnitPriceCents,
 		IsActive:          p.IsActive,
 		AvailableQuantity: available,
@@ -121,7 +123,7 @@ func (s *Service) ListProducts(ctx context.Context, limit, offset int64, search 
 			SKU:               row.Sku,
 			Name:              row.Name,
 			Description:       row.Description.String,
-			ImageURL:          row.ImageUrl.String,
+			ImageURL:          row.ImageLocation.String,
 			UnitPriceCents:    row.UnitPriceCents,
 			IsActive:          row.IsActive,
 			AvailableQuantity: row.AvailableQuantity,
@@ -147,7 +149,7 @@ func (s *Service) GetProduct(ctx context.Context, productID string) (Product, er
 		SKU:               row.Sku,
 		Name:              row.Name,
 		Description:       row.Description.String,
-		ImageURL:          row.ImageUrl.String,
+		ImageURL:          row.ImageLocation.String,
 		UnitPriceCents:    row.UnitPriceCents,
 		IsActive:          row.IsActive,
 		AvailableQuantity: row.AvailableQuantity,
@@ -165,7 +167,7 @@ func (s *Service) CreateProduct(ctx context.Context, input ProductInput) (Produc
 	}
 
 	result, err := transact(ctx, s.pool, func(q *db.Queries) (Product, error) {
-		row, err := q.CreateProduct(ctx, db.CreateProductParams{ID: id, Sku: *input.SKU, Name: *input.Name, Description: optionalText(input.Description), ImageUrl: optionalText(input.ImageURL), UnitPriceCents: *input.UnitPriceCents})
+		row, err := q.CreateProduct(ctx, db.CreateProductParams{ID: id, Sku: *input.SKU, Name: *input.Name, Description: optionalText(input.Description), ImageLocation: optionalText(input.ImageURL), UnitPriceCents: *input.UnitPriceCents})
 		if err != nil {
 			return Product{}, err
 		}
@@ -199,7 +201,7 @@ func (s *Service) UpdateProduct(ctx context.Context, productID string, input Pro
 	}
 
 	result, err := transact(ctx, s.pool, func(q *db.Queries) (Product, error) {
-		row, err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, Sku: text(input.SKU), Name: text(input.Name), SetDescription: input.Description != nil, Description: optionalText(input.Description), SetImageUrl: input.ImageURL != nil, ImageUrl: optionalText(input.ImageURL), UnitPriceCents: price, IsActive: active})
+		row, err := q.UpdateProduct(ctx, db.UpdateProductParams{ID: id, Sku: text(input.SKU), Name: text(input.Name), SetDescription: input.Description != nil, Description: optionalText(input.Description), SetImageLocation: input.ImageURL != nil, ImageLocation: optionalText(input.ImageURL), UnitPriceCents: price, IsActive: active})
 		if err != nil {
 			return Product{}, err
 		}
@@ -207,7 +209,7 @@ func (s *Service) UpdateProduct(ctx context.Context, productID string, input Pro
 		if err != nil {
 			return Product{}, err
 		}
-		return productView(row, inventory.QuantityOnHand-inventory.QuantityReserved), nil
+		return productView(db.CreateProductRow(row), inventory.QuantityOnHand-inventory.QuantityReserved), nil
 	})
 
 	return result, skuError(err)
@@ -261,7 +263,7 @@ func (s *Service) ListAdminProducts(ctx context.Context, limit, offset int64, is
 		if !row.InventoryProductID.Valid {
 			return nil, errInventoryMissing
 		}
-		result = append(result, productView(row.Product, row.AvailableQuantity))
+		result = append(result, productView(db.CreateProductRow{ID: row.ID, Sku: row.Sku, Name: row.Name, Description: row.Description, ImageLocation: row.ImageLocation, UnitPriceCents: row.UnitPriceCents, IsActive: row.IsActive}, row.AvailableQuantity))
 	}
 
 	return result, nil
@@ -282,7 +284,7 @@ func (s *Service) GetAdminProduct(ctx context.Context, productID string) (Produc
 		return Product{}, errInventoryMissing
 	}
 
-	return productView(row.Product, row.AvailableQuantity), nil
+	return productView(db.CreateProductRow{ID: row.ID, Sku: row.Sku, Name: row.Name, Description: row.Description, ImageLocation: row.ImageLocation, UnitPriceCents: row.UnitPriceCents, IsActive: row.IsActive}, row.AvailableQuantity), nil
 }
 
 func (s *Service) GetAdminInventory(ctx context.Context, productID string) (Inventory, error) {

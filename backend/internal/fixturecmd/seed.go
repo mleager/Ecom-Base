@@ -32,7 +32,7 @@ func seed(ctx context.Context, migrator *pgx.Conn, bundle *Bundle, secret []byte
 		if p.Image != "" {
 			image = bundle.Origin + "/fixtures/v1/" + p.Image
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO products(id,sku,name,description,image_url,unit_price_cents,is_active) VALUES($1,$2,$3,$4,$5,$6,$7)`, p.ID, p.SKU, p.Name, p.Description, image, p.Price, p.Active); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO products(id,sku,name,description,image_location,unit_price_cents,is_active) VALUES($1,$2,$3,$4,$5,$6,$7)`, p.ID, p.SKU, p.Name, p.Description, image, p.Price, p.Active); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO inventory(product_id,quantity_on_hand) VALUES($1,$2)`, p.ID, p.Stock); err != nil {

@@ -256,8 +256,21 @@ func TestCommerce(t *testing.T) {
 			t.Fatal("product patch semantics failed")
 		}
 		var cleared bool
-		if err := f.migrator.QueryRow(f.ctx, `SELECT description IS NULL AND image_url IS NULL FROM products WHERE id=$1`, first.ID).Scan(&cleared); err != nil || !cleared {
+		if err := f.migrator.QueryRow(f.ctx, `SELECT description IS NULL AND image_location IS NULL AND image_url IS NULL FROM products WHERE id=$1`, first.ID).Scan(&cleared); err != nil || !cleared {
 			t.Fatal("product optional text was not cleared to SQL NULL")
+		}
+		// Expand (migration 17): a schema-16 release still writes image_url;
+		// the trigger copies it into image_location, which this release reads.
+		if _, err := f.migrator.Exec(f.ctx, `UPDATE products SET image_url='https://example.com/old.png' WHERE id=$1`, first.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := decodeResponse[commerce.Product](t, api.request(t, "GET", "/api/v1/products/"+first.ID, "", "", nil, false, 200)); got.ImageURL != "https://example.com/old.png" {
+			t.Fatalf("image_url write did not reach image_location: %q", got.ImageURL)
+		}
+		api.request(t, "PATCH", path, `{"image_url":"https://example.com/new.png"}`, admin, nil, false, 200)
+		var oldColumn string
+		if err := f.migrator.QueryRow(f.ctx, `SELECT image_url FROM products WHERE id=$1`, first.ID).Scan(&oldColumn); err != nil || oldColumn != "https://example.com/new.png" {
+			t.Fatalf("image_location write did not reach image_url: %q, %v", oldColumn, err)
 		}
 		for _, tc := range []struct {
 			body   string

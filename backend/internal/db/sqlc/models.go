@@ -227,6 +227,7 @@ type Product struct {
 	IsActive       bool
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	ImageLocation  pgtype.Text
 }
 
 type RateLimitBucket struct {
