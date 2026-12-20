@@ -32,12 +32,16 @@ jobs:
       description: ${{ steps.tag.outputs.description }}
       breaks_below: ${{ steps.tag.outputs.breaks_below }}
     steps:
+      # Full history and tags: check-breaks-below.sh compares with the
+      # previous release tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # checkout leaves only the commit; the trailers are in the tag object.
+          fetch-depth: 0
+      # The trailers are in the tag object. No --depth here: it would make the
+      # clone shallow again and hide the previous release tag.
       - name: Fetch the annotated tag
-        run: git fetch --force --depth=1 origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+        run: git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
       - name: Check the tag
         id: tag
         env:
@@ -46,6 +50,8 @@ jobs:
           [[ $(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}") == "$GITHUB_SHA" ]] || { echo '::error::The tag moved after this run started'; exit 1; }
           bash scripts/release-tag.sh "$GITHUB_REF_NAME" >>"$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+      - name: Check the schema contract
+        run: bash scripts/check-breaks-below.sh "$GITHUB_REF_NAME"
 
   go:
     needs: parse

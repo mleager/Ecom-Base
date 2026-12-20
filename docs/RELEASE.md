@@ -81,7 +81,7 @@ Build host: Ubuntu 24.04.5, Docker Engine 28.3.3, Buildx 0.26.1, Compose 2.39.1,
 
 | Job | What it does |
 |---|---|
-| `parse` | Checks the tag and its trailers, and that the version isn't in GHCR yet |
+| `parse` | Checks the tag and its trailers, and that the version isn't in GHCR yet. `check-breaks-below.sh` refuses the tag when a migration added since the previous release tag drops or renames (by text match) and no `Schema-Breaks-Below` is declared |
 | `go`, `integration`, `frontend` | `dev.sh check` (govulncheck included), `dev.sh integration --race` on the PostgreSQL from `compose.yaml`, and the frontend type check and unit tests |
 | `image` | Builds and checks with `release-evidence.sh`, blocks on a CRITICAL vulnerability that has a fix (`image-scan.sh`), pushes, and attests the build provenance |
 | `publish` | Creates the GitHub Release: digest, verify command, scan summary, evidence and the full Trivy report |
