@@ -397,6 +397,7 @@ git tag -a base-v1.1.0 -m "Release 1.1.0"                  # the application
 git tag -a cicd-errors-v1.0.0 -m "Faulty release for the CI/CD lab" \
   -m "Description: what is broken on purpose"              # a fault variant
 bash scripts/release-tag.sh cicd-errors-v1.0.0             # check the tag before pushing it
+bash scripts/check-breaks-below.sh cicd-errors-v1.0.0      # and its Schema-Breaks-Below
 git push origin cicd-errors-v1.0.0                         # starts the release
 ```
 
@@ -405,7 +406,7 @@ The last paragraph of the tag message holds the trailers:
 | Trailer | When |
 |---|---|
 | `Description:` | Required for a fault variant: what is broken on purpose |
-| `Schema-Breaks-Below: <n>` | When this release's migrations remove something older releases use: releases whose latest migration is below `<n>` stop working. Nothing can detect this for you |
+| `Schema-Breaks-Below: <n>` | When this release's migrations remove something older releases use: releases whose latest migration is below `<n>` stop working. `check-breaks-below.sh` refuses a tag whose new migrations drop or rename without it; it matches text only, so other breaks still need the trailer by hand |
 
 To set both, put them on two lines of the same `-m`.
 
